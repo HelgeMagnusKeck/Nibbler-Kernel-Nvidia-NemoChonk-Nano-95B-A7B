@@ -61,6 +61,7 @@
 #include "sdk/nvidia/arena.h"
 #include "kern/dsa/dsa.h"
 #include "nano/dims.h"
+#include "nano/graph_reuse.h"
 #include "nano/kernels.h"
 #include "nano/kv_pool.h"
 #include "nano/moe_prompt.h"
@@ -495,8 +496,8 @@ public:
     // kernels, the same bits): launched one by one on a stream, a kernel starts only when the one before it has ended,
     // and in a short chunk those gaps count. Above it nothing is gained. 0: every kernel on its own. Not with a probe,
     // the profile or moe_host. Also NANO5_PGRAPH=<rows> at create.
-    // Off on Linux: on a DGX Spark forced tool calls of short prompts got a wrong start with these graphs, and none
-    // without, for a reason not found (k::after_graph is the wait that should prevent it).
+    // Off on Linux until a run on a DGX Spark has shown that graph_reuse is enough there: before it, demanded tool
+    // calls of short prompts got a wrong start with these graphs, and none without.
 #ifdef _WIN32
     int prompt_graph_rows = 512;
 #else
@@ -508,6 +509,7 @@ public:
     // than storing and reading them (kernels.h Before). Only where every product of the block takes the prompt's A4 or
     // int8 group rows; not with a probe. The same bits. false: f32 rows, every write stored (for A B runs).
     bool half_rows = true;
+    GraphReuse graph_reuse;   // when an exec takes the next capture; by_clusters also NANO5_GRAPH_CLUSTERS=0 / 1 at create
     long long prompt_graph_builds = 0, prompt_graph_updates = 0;   // for tests
     // A prompt chunk's GDP input product writes bf16 rows where its form can (to16): the core rounds f32 rows to
     // bf16 when it reads them, so the bits are the same. false: f32 rows (tests time both in one process)
@@ -766,10 +768,10 @@ private:
     float* a4u_ = nullptr;     // their units [rows]
     unsigned* a4c_ = nullptr;  // qgdp4: per row the heads the GDP core has finished (kern/gdp Layer::done; 0 between launches)
     // prompt_graph_rows: one exec per shape of a chunk's graph (its node count: snapshots inside the chunk, the
-    // attention's rounds and the dead end change it), updated with each chunk's capture; pcap_: capturing on s_
+    // attention's rounds and the dead end change it; its cluster sizes: the row count does), updated with each chunk's capture; pcap_: capturing on s_
     static constexpr size_t kPromptGraphs = 8;
     struct PromptGraph {
-        size_t nodes = 0;
+        GraphShape shape;
         uint64_t used = 0;
         cudaGraphExec_t x = nullptr;
     };
@@ -777,6 +779,8 @@ private:
     uint64_t pgraph_use_ = 0;
     bool pcap_ = false;
     Result<void> prompt_graph_launch();
+    GraphShape gshape_;   // of the graph just captured; a member so that a launch allocates nothing
+    std::array<GraphShape, 3> a4shape_;   // a4g_'s
     cudaGraphExec_t a4g_[3] = {};   // qgdp4: the last core + follower graph per set of core forms, updated with each launch's capture
     int gdp_forms(const int32_t* seqs, int P) const;
     cudaError_t gdp_core(const gdp::Layer& L, const int32_t* seqs, int P, int forms);
