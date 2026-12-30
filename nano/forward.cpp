@@ -366,6 +366,7 @@ Result<std::unique_ptr<Forward>> Forward::create(const Weights& w, gpu::Arena& a
     if (const char* v = std::getenv("NANO5_QCORE4"); v && *v == '0') f->qcore4 = false;
     if (const char* v = std::getenv("NANO5_QGDP4"); v && *v) f->qgdp4 = *v != '0';
     if (const char* v = std::getenv("NANO5_PGRAPH"); v && *v) f->prompt_graph_rows = std::max(0, std::atoi(v));
+    if (const char* v = std::getenv("NANO5_GRAPH_CLUSTERS"); v && *v) f->graph_reuse.by_clusters = *v != '0';
     if (const char* v = std::getenv("NANO5_DEAD_END"); v && *v == '0') f->dead_end = false;
     if (const char* v = std::getenv("NANO5_GDP_LAZY"); v && *v == '0') f->gdp_lazy = false;
     const size_t S = static_cast<size_t>(o.slots), D = static_cast<size_t>(f->drows_);
@@ -1723,31 +1724,21 @@ Result<void> Forward::prompt_graph_launch() {
     pcap_ = false;
     cudaGraph_t g = nullptr;
     FP4_TRY(gpu::check(cudaStreamEndCapture(s_, &g), "prompt graph"));
-    size_t nodes = 0;
-    cudaError_t e = cudaGraphGetNodes(g, nullptr, &nodes);
+    cudaError_t e = graph_reuse.shape(g, gshape_);
     PromptGraph* p = &pgraphs_[0];   // the exec of this shape, else a free or the longest unused place
     for (PromptGraph& q : pgraphs_) {
-        if (q.x && q.nodes == nodes) {
+        if (q.x && q.shape == gshape_) {
             p = &q;
             break;
         }
         if (q.used < p->used) p = &q;
     }
-    if (e == cudaSuccess && p->x) {
-        cudaGraphExecUpdateResultInfo info{};
-        if (p->nodes == nodes && cudaGraphExecUpdate(p->x, g, &info) == cudaSuccess) {
-            ++prompt_graph_updates;
-        } else {   // as many nodes but others, or another shape's place
-            (void)cudaGetLastError();
-            cudaGraphExecDestroy(p->x);
-            *p = {};
-        }
+    if (e == cudaSuccess) {
+        bool built = false;
+        e = GraphReuse::take(p->x, p->shape, g, gshape_, built);
+        ++(built ? prompt_graph_builds : prompt_graph_updates);
     }
-    if (e == cudaSuccess && !p->x) {
-        e = cudaGraphInstantiate(&p->x, g, 0);
-        ++prompt_graph_builds;
-    }
-    p->nodes = nodes, p->used = ++pgraph_use_;
+    p->used = ++pgraph_use_;
     cudaGraphDestroy(g);
     FP4_TRY(gpu::check(e, "prompt graph"));
     FP4_TRY(gpu::check(cudaGraphLaunch(p->x, s_), "prompt graph"));
@@ -1795,16 +1786,10 @@ Result<void> Forward::core_a4(const gdp::Layer& L, const int32_t* seqs, int P, c
     cudaGraph_t g = nullptr;
     const cudaError_t ec = cudaStreamEndCapture(s_, &g);
     if (e == cudaSuccess) e = ec;
-    cudaGraphExec_t& gx = a4g_[forms - 1];
-    if (e == cudaSuccess && gx) {
-        cudaGraphExecUpdateResultInfo info{};
-        if (cudaGraphExecUpdate(gx, g, &info) != cudaSuccess) {
-            (void)cudaGetLastError();
-            cudaGraphExecDestroy(gx);
-            gx = nullptr;
-        }
-    }
-    if (e == cudaSuccess && !gx) e = cudaGraphInstantiate(&gx, g, 0);
+    const size_t gi = static_cast<size_t>(forms - 1);
+    cudaGraphExec_t& gx = a4g_[gi];
+    if (e == cudaSuccess) e = graph_reuse.shape(g, gshape_);
+    if (bool built = false; e == cudaSuccess) e = GraphReuse::take(gx, a4shape_[gi], g, gshape_, built);
     if (g) cudaGraphDestroy(g);
     FP4_TRY(gpu::check(e, "GDP core graph"));
     FP4_TRY(cu(cudaGraphLaunch(gx, s_), label));
