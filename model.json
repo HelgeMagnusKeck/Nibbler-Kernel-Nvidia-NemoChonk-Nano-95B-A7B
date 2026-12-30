@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "kernel": "nano5",
+  "title": "Mistral 5 Nano",
+  "about": "A model of 95 billion weights for conversation, code and tools that reads pictures. It needs 64 GB of memory for the GPU.",
+  "license": {"name": "Mistral 5 Ecosystem Open-Weight License", "url": "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/blob/main/LICENSE.md"},
+  "gpus": ["nvidia:12.1"],
+  "platforms": ["win-arm64", "linux-arm64"],
+  "memory": {"gpu_gib": 60, "ram_gib": 8},
+  "options": {
+    "context": 262144,
+    "slots": 8,
+    "kv8": true,
+    "snapshots": 3,
+    "snapStride": 8192,
+    "trunk8": true,
+    "head8": true,
+    "headScreen": 16384,
+    "moeSparse": true,
+    "promptA8": "2",
+    "promptMoe4": true,
+    "mtp": 1,
+    "mtpHot": 32768,
+    "copy": 32,
+    "copyWide": "128"
+  },
+  "parts": [
+    {
+      "name": "model",
+      "title": "The model",
+      "about": "Mistral's checkpoint.",
+      "folder": "mistral-5-nano",
+      "required": true,
+      "option": "",
+      "file": "",
+      "files": [
+        {"name": "params.json", "size": 3908, "sha256": "71eac6d54e6636845b090254b840e7950992e0be5ff4a0fe0ef5e8fa03b4a297", "repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview", "commit": "8b1fcd46eae2d962c3ccdab0d1dc929990ac2a07", "path": "params.json"},
+        {"name": "tekken.json", "size": 33528416, "sha256": "27aeaa4a09f008272de4fb4636d39e11822ac0fe6b6c7431344a191d8f1bb70c", "repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview", "commit": "8b1fcd46eae2d962c3ccdab0d1dc929990ac2a07", "path": "tekken.json"},
+        {"name": "consolidated.safetensors.index.json", "size": 5169469, "sha256": "9e0350894488e0523c593261ce9a952fb89ef2c8b086ad75cba7943c848bd36c", "repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview", "commit": "8b1fcd46eae2d962c3ccdab0d1dc929990ac2a07", "path": "consolidated.safetensors.index.json"},
+        {"name": "consolidated-00001-of-00004.safetensors", "size": 19998636842, "sha256": "f7a6ffbcbe96242076b318ede8d13e9e38564722a32408d8518a8120ba25ba3e", "repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview", "commit": "8b1fcd46eae2d962c3ccdab0d1dc929990ac2a07", "path": "consolidated-00001-of-00004.safetensors"},
+        {"name": "consolidated-00002-of-00004.safetensors", "size": 19978548978, "sha256": "6b7d762f3d42c0814af95b8072eeb80cf6fdf84bce5a11872cc76d8d7b5f156e", "repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview", "commit": "8b1fcd46eae2d962c3ccdab0d1dc929990ac2a07", "path": "consolidated-00002-of-00004.safetensors"},
+        {"name": "consolidated-00003-of-00004.safetensors", "size": 19998712196, "sha256": "c223213ae9037270e62d21d140c9df7dea0811c7f7cd5586b2cb1eeb59e3e1c5", "repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview", "commit": "8b1fcd46eae2d962c3ccdab0d1dc929990ac2a07", "path": "consolidated-00003-of-00004.safetensors"},
+        {"name": "consolidated-00004-of-00004.safetensors", "size": 3314684526, "sha256": "259048d286b6ba23b26c9664336be73976a7d9f296ac975420152c9a26b5bf54", "repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview", "commit": "8b1fcd46eae2d962c3ccdab0d1dc929990ac2a07", "path": "consolidated-00004-of-00004.safetensors"}
+      ]
+    },
+    {
+      "name": "trunk4",
+      "title": "The dense layers in 4 bits",
+      "about": "Writing is faster with it, and more conversation fits in the memory; replies differ a little from the original model's.",
+      "folder": "trunk4",
+      "required": false,
+      "option": "trunk4File",
+      "file": "trunk-nvfp4.safetensors",
+      "with": {"trunk4": "gdp,dsa,dense,shared,mtp", "promptT4x2": true},
+      "files": [
+        {"name": "trunk-nvfp4.safetensors", "size": 1870458664, "sha256": "a3a8325b7ee36ed1e6844ad022fcad57618de66b81c79e5e8b7ce1a3d0ea1a5d", "repo": "HelgeKeck/Mistral-5-Nano-95B-A7B-Nibbler", "commit": "3512efeb65d5dd9aaec680a41f62044f3a192280", "path": "trunk-nvfp4.safetensors"}
+      ]
+    }
+  ]
+}
