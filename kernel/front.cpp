@@ -20,7 +20,6 @@ namespace {
 constexpr std::string_view kModelId = "mistral-5-nano";
 constexpr int32_t kEnds[] = {tk::kEos};
 constexpr std::string_view kEfforts[] = {"low", "high", "max"};
-constexpr int32_t kCallAfterThinking[] = {kCallOpen};
 
 // Turns the kernel's own reply events into the server's.
 class NanoParser final : public Parser {
@@ -88,7 +87,11 @@ private:
                 out.kind = EventKind::tool_start, out.name = e.text, out.text = {};
                 break;
             case chat::EventKind::tool_args: out.kind = EventKind::tool_args; break;
-            case chat::EventKind::tool_end: out.kind = EventKind::tool_end; break;
+            case chat::EventKind::tool_end:
+                out.kind = EventKind::tool_end;
+                // The parser has it for a call that broke off only. The server shows it where the arguments are no object.
+                if (e.raw.empty()) out.raw = kept_.emplace_back(std::format("[TOOL_CALLS]{}[ARGS]{}", e.name, e.text));
+                break;
             case chat::EventKind::end: continue;   // the server knows from push()
             }
             events.push_back(out);
@@ -186,17 +189,16 @@ Result<std::unique_ptr<Prompt>> NanoFront::chat(std::string_view request, const 
     // corrects itself); without any tools, or when the user wants it so, it is text.
     if (!r.tools.empty() && !strange_calls_are_text_) p->strange_calls = chat::Unknown::name_like;
     if (options.open_reply) {
-        // The model opens its thinking itself. A call to a tool that is known already stands at the prompt's end, and the
-        // model writes the arguments at once; among several tools it may think before it calls one.
-        const bool named = p->forced_call && !r.forced_tool.empty();
-        p->may_think = !named;
+        // The model opens its thinking itself, also before a call that is demanded. At the lowest effort a call to a tool
+        // that is known already stands at the prompt's end, and the model writes the arguments at once. At the others it
+        // would write its thinking into them, unless a grammar keeps it out.
+        const bool at_once = p->forced_call && !r.forced_tool.empty() &&
+                             (r.effort <= chat::Effort::low || options.grammar_writes_calls);
+        p->may_think = !at_once;
         if (p->forced_call && !options.grammar_writes_calls) {
-            if (named) {
-                chat::Encoder::forced_opening_ids(tokenizer_, r.forced_tool, p->opening);
-                p->tokens.insert(p->tokens.end(), p->opening.begin(), p->opening.end());
-            } else {
-                p->after_thinking = kCallAfterThinking;
-            }
+            chat::Encoder::forced_opening_ids(tokenizer_, r.forced_tool, at_once ? p->opening : p->call_later);
+            p->tokens.insert(p->tokens.end(), p->opening.begin(), p->opening.end());
+            p->after_thinking = p->call_later;
         }
     }
     p->ids = p->tokens;

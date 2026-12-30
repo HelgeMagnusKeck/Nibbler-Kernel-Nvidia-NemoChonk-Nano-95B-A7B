@@ -34,6 +34,7 @@ struct NanoPrompt final : nibbler::Prompt {
     fp4::chat::Prompt rendered;          // segments and tools
     std::vector<int32_t> tokens;         // the prompt, with the opening of a call to a tool that is known
     std::vector<int32_t> opening;        // that opening; empty: the prompt opens no call
+    std::vector<int32_t> call_later;     // the opening of a demanded call that comes after the thinking
     bool chat = false;                   // false: a plain text
     bool forced_call = false;            // the request must be answered with a call
     bool one_call = false;               // and may have only one
