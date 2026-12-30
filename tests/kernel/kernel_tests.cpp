@@ -102,7 +102,7 @@ void option_table(const std::string& model) {
         check(!r && has(r.error().message, says), says);
     };
     refused({{"slots", "33"}}, "slots is 33");
-    refused({{"context", "3000000"}}, "context");
+    refused({{"context", "3000000"}}, "context is 3000000");
     refused({{"trunk4", "gdp,x"}}, "trunk4 is 'gdp,x'");
     refused({{"trunk4-skip", "40"}}, "trunk4-skip is '40'");
     refused({{"experts-cache-gib", "2"}}, "experts-host-gib");
@@ -137,6 +137,7 @@ Text read(const NanoFront& f, const Prompt& p, std::span<const int32_t> ids) {
                 t.calls += "(" + streamed + ")" + (e.complete ? "" : "...");
                 t.list.emplace_back(e.name, streamed);
                 check(!e.name.empty() && (e.text == streamed || !e.complete), "a call's end repeats its name and arguments");
+                check(e.raw.starts_with("[TOOL_CALLS]") && (!e.complete || e.raw.ends_with(e.text)), "and has the call as it was written");
                 break;
             }
         }
@@ -231,9 +232,9 @@ void prompts(const NanoFront& f, const std::string& model) {
     }
 
     const std::string named = R"("tool_choice":{"type":"function","function":{"name":"read_file"}},)" + std::string(kTools);
-    const auto now = chat(named);
+    const auto now = chat(R"("reasoning_effort":"low",)" + named);
     check(now && !of(now).opening.empty() && std::ranges::equal((*now)->ids.last(of(now).opening.size()), of(now).opening) &&
-              !(*now)->may_think && of(now).one_call, "a named call opens at the end of the prompt, without a thinking");
+              !(*now)->may_think && of(now).one_call, "at the lowest effort a named call opens at the end of the prompt, without a thinking");
     if (now) {
         t = read(f, **now, R"({"path": "a.txt"}</s>)");
         check(t.calls == R"(read_file({"path": "a.txt"}))" && t.content.empty(), "and the reply has the whole call: " + t.calls);
@@ -242,6 +243,14 @@ void prompts(const NanoFront& f, const std::string& model) {
         t = read(f, **now, R"({"path": "a"}[TOOL_CALLS]list_files[ARGS]{}</s>)");
         check(t.calls == R"(read_file({"path": "a"}))", "a second call ends the reply: " + t.calls);
     }
+    const auto later = chat(named);
+    if (later && now) {
+        check((*later)->may_think && of(later).opening.empty() && of(later).one_call && of(later).tokens.size() == (*later)->ids.size() &&
+                  std::ranges::equal((*later)->after_thinking, of(now).opening), "at the others it comes after the thinking");
+        t = read(f, **later, R"([THINK]Which?[/THINK][TOOL_CALLS]read_file[ARGS]{"path": "a.txt"}</s>)");
+        check(t.calls == R"(read_file({"path": "a.txt"}))" && t.reasoning == "Which?" && t.content.empty(),
+              "and the thinking stays out of its arguments: " + t.calls);
+    } else check(false, "a named call at the usual effort");
     const auto any = chat(R"("tool_choice":"required",)" + std::string(kTools));
     check(any && (*any)->may_think && of(any).opening.empty() && std::ranges::equal((*any)->after_thinking, std::vector<int32_t>{kCallOpen}) &&
               !of(any).one_call, "a demanded call among several comes after the thinking");
@@ -254,6 +263,8 @@ void prompts(const NanoFront& f, const std::string& model) {
     if (!free) return check(false, "a request with tools");
     t = read(f, **free, R"([THINK]Hm.[/THINK][TOOL_CALLS]list_files[ARGS]{}[TOOL_CALLS]read_file[ARGS]{"path": "b"}</s>)");
     check(t.calls == R"(list_files({})read_file({"path": "b"}))" && t.reasoning == "Hm.", "calls the model makes by itself: " + t.calls);
+    t = read(f, **free, R"([TOOL_CALLS]read_file[ARGS]42</s>)");
+    check(t.calls == "read_file(42)", "arguments that are no object: " + t.calls);
     t = read(f, **free, R"([TOOL_CALLS]write_file[ARGS]{"path": "b"}</s>)");
     check(t.calls == R"(write_file({"path": "b"}))", "a function nobody offered is called all the same: " + t.calls);
     t = read(f, **free, R"([TOOL_CALLS]read_file[ARGS]{"path": "the "new" one.txt"}</s>)");

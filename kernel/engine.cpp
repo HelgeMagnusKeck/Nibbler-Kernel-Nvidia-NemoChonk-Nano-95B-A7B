@@ -153,7 +153,7 @@ public:
         }
         s.cache_salt = r.cache_salt;
         s.cache_prompt = r.cache;
-        s.prediction = p.prediction;
+        s.prediction = p.prediction.empty() ? r.prediction : p.prediction;
         s.one_call = r.one_call;
         s.think_calls = !p.chat || p.calls_in_thinking();
         if (p.chat) s.text_call = text_call(p, front_.tokenizer());

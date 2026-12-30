@@ -133,7 +133,7 @@ constexpr Option kOptions[] = {
 
 Result<> between(std::string_view name, double v, double low, double high) {
     if (v >= low && v <= high) return {};
-    return fail("{} is {}: {} to {} are possible", name, v, low, high);
+    return fail("{} is {:.15g}: {:.15g} to {:.15g} are possible", name, v, low, high);
 }
 
 uint64_t bytes_of(double gib) { return static_cast<uint64_t>(gib * (1 << 30)); }
