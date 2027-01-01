@@ -5,7 +5,7 @@
 
 namespace nano5 {
 
-inline constexpr std::string_view kVersion = "1.0.1";
+inline constexpr std::string_view kVersion = "1.0.2";
 #ifdef NANO5_COMMIT
 inline constexpr std::string_view kCommit = NANO5_COMMIT;   // CMakeLists.txt asks git
 #else
